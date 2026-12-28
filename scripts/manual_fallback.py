@@ -200,8 +200,21 @@ def apply_manual_fallback(credential: str) -> bool:
     if not available:
         return False
 
-    private = validate_private_key(credential)
     db = load_records(credential)
+    # These backups describe the 2026 roster only. Retired backups must not
+    # stop a newer live import when a manager has since renamed their team.
+    if str(db.get("currentSeason", "2026")) != "2026":
+        return False
+    latest_manual_week = max(int(w) for _, weeks in available for w in weeks)
+    yahoo = db.get("yahoo") or {}
+    recorded_week = int(yahoo.get("week", 0))
+    if (recorded_week > latest_manual_week
+            or (yahoo.get("source") == "live" and recorded_week == latest_manual_week)
+            or any(int(w) > latest_manual_week for w in (db.get("matchups") or {}))):
+        print("Saved results supersede the manual backup.")
+        return False
+
+    private = validate_private_key(credential)
     names = {team["name"] for team in db["currentStandings"]}
     if len(names) != 10:
         raise RuntimeError("Unrecognized legacy team roster")
@@ -221,16 +234,6 @@ def apply_manual_fallback(credential: str) -> bool:
             checkpoints.append(manual["headToHeadCheckpoint"])
         encrypted_blobs.append(raw)
 
-    latest_manual_week = max(map(int, manual_weeks))
-    yahoo = db.get("yahoo") or {}
-    recorded_week = int(yahoo.get("week", 0))
-    if recorded_week > latest_manual_week:
-        print(f"Week {recorded_week} is newer than saved Week {latest_manual_week}; backup not applied.")
-        return False
-    if yahoo.get("source") == "live" and recorded_week >= latest_manual_week:
-        print(f"Live Yahoo scores through Week {recorded_week} supersede the manual backup.")
-        return False
-
     digest = hashlib.sha256(b"\\0".join(encrypted_blobs)).hexdigest()
     if (db.get("manualFallback", {}).get("fingerprint") == digest
             and yahoo.get("source") == "manual" and recorded_week == latest_manual_week):
@@ -244,10 +247,11 @@ def apply_manual_fallback(credential: str) -> bool:
         combined[week] = games
     if not all(str(week) in combined for week in range(1, latest_manual_week + 1)):
         raise RuntimeError(f"Cannot calculate Week {latest_manual_week} standings with missing weeks")
-    if any(int(week) > latest_manual_week for week in combined):
-        raise RuntimeError("Found a newer scoreboard; refusing to replace newer weeks")
-
     standings = compute_standings(combined, names)
+    keys = {row["name"]: row["teamKey"] for row in db["currentStandings"] if row.get("teamKey")}
+    for row in standings:
+        if row["name"] in keys:
+            row["teamKey"] = keys[row["name"]]
     # Screenshots show the current cumulative records even for an older matchup
     # week. Bind each checkpoint to its stated week, not the filename or latest
     # imported week. Verified live corrections take precedence over screenshots.
@@ -272,6 +276,7 @@ def apply_manual_fallback(credential: str) -> bool:
     db["matchups"] = combined
     db["yahoo"] = {
         "week": latest_manual_week, "source": "manual",
+        "standingsAvailable": True,
         "lastUpdated": datetime.now(timezone.utc).date().isoformat(),
         "label": f"Saved Week 4–{latest_manual_week} results (Yahoo connection pending)",
     }

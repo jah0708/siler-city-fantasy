@@ -594,3 +594,27 @@ footer{padding:20px 0 30px;border-top:1px solid var(--line)}
  .overview-player-move>div{display:block}
  .overview-move-direction{display:block;font-size:.65rem;margin-top:2px}
 }
+/* Snapshot controls and Yahoo-reported postseason rounds. */
+#hubHome .overview-refresh .delayed{color:#94350c;font-weight:700}
+#refreshLeague{min-height:40px;font-size:.77rem;padding:8px 12px;background:#fff;border:1px solid #c5cfdd;color:#263a5a}
+#refreshLeague:hover{background:#eef2f7}
+#refreshStatus:not(:empty){padding:10px 0 14px;color:#394d6a;font-size:.82rem}
+#playoffBracket .bracket.yahoo-rounds{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(232px,1fr);min-width:0;width:auto;gap:36px;padding:16px}
+#playoffBracket .bracket.yahoo-rounds .round{min-width:0}
+#playoffBracket .bracket.yahoo-rounds .round h4{margin:0 0 12px}
+#playoffBracket .yahoo-rounds .bracket-game-head{font-size:.72rem}
+#playoffBracket .yahoo-rounds .team-name{overflow-wrap:anywhere}
+#playoffBracket .playoff-games .bracket-section{margin:14px 0}
+#playoffBracket .playoff-games .bracket-section-head{padding:14px 16px}
+#playoffBracket .playoff-games .bracket-section-head h3{font-size:1.1rem}
+.playoff-games details>summary{cursor:pointer;font-weight:650;padding:12px 0;font-size:.9rem}
+#playoffBracket .playoff-weeks{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+@media(max-width:600px){
+ .overview-heading-tools{flex-wrap:wrap}
+ #hubHome .overview-refresh{flex:1 1 182px}
+ #hubHome .overview-refresh strong{font-size:.71rem}
+ #hubHome .overview-refresh span{font-size:.66rem}
+ #playoffBracket .bracket.yahoo-rounds{padding:12px;grid-auto-columns:minmax(213px,1fr)}
+ #playoffBracket .bracket.yahoo-rounds .bracket-team{padding:9px 8px;gap:4px}
+ #playoffBracket .bracket.yahoo-rounds .bracket-score{font-size:.88rem}
+}

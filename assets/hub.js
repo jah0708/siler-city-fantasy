@@ -22,7 +22,14 @@ window.initLeagueHub = function(db) {
   const standingsAvailable=db.yahoo?.standingsAvailable===true;
   // Historical snapshots can contain provisional records; never expose them as
   // current standings when a completed-week baseline has not been verified.
-  const rowFor=key=>standingsAvailable?(db.currentStandings||[]).find(r=>r.name===byKey[key]?.name):undefined;
+  const rowFor=key=>{
+    if(!standingsAvailable)return;
+    const rows=db.currentStandings||[];
+    const exact=rows.find(r=>r.teamKey===key);
+    if(exact)return exact;
+    const legacy=rows.filter(r=>!r.teamKey&&r.name===byKey[key]?.name);
+    return legacy.length===1?legacy[0]:undefined;
+  };
   const displayRecord=r=>r?`${r.adjustedWins??0}–${r.adjustedLosses??0}${r.ties?`–${r.ties}`:''}`:'—';
   function navigate(view){document.querySelector(`.nav-btn[data-view="${view}"]`)?.click();window.scrollTo({top:0,behavior:'instant'})}
   function wirePlayers(el){el.querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>showPlayer(b.dataset.player))}
@@ -39,7 +46,7 @@ window.initLeagueHub = function(db) {
     if(stored.length===5) return {games:stored.map(g=>({status:'saved',teams:[{name:g[0],points:g[1]},{name:g[2],points:g[3]}]})),source:'scores'};
     return {games:scheduled,source:'schedule'};
   }
-  const activity=(hub.transactions||[]).slice().sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0));
+  const activity=(hub.transactions||[]).filter(t=>['successful','completed'].includes(String(t.status||'').toLowerCase())).sort((a,b)=>Number(b.timestamp||0)-Number(a.timestamp||0));
   function teamMark(name){
     const words=String(name||'Team').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[^a-z0-9]+/gi,' ').trim().split(/\s+/);
     const letters=(words.length>1?words[0][0]+words.at(-1)[0]:words[0].slice(0,2)).toUpperCase();
@@ -55,9 +62,11 @@ window.initLeagueHub = function(db) {
   function renderHome(){
     const rows=standingsAvailable?(db.currentStandings||[]):[];
     const match=matchupGames(current), last=match.source==='schedule'?hub.sections?.schedule?.updatedAt:db.yahoo?.lastUpdated;
-    $('hubHome').innerHTML=`<header class="overview-heading"><div><h2>League overview</h2><p>${esc(db.currentSeason||'2026')} season${teams.length?' · '+teams.length+' teams':''}</p></div><div class="overview-heading-tools"><div class="hub-status overview-refresh"><span class="overview-refresh-mark" aria-hidden="true">↻</span><div><strong>Updated ${esc(date(last))}</strong><span>Refreshes about every 3 hours</span></div></div><a class="overview-yahoo" href="https://football.fantasysports.yahoo.com/f1/844486" target="_blank" rel="noopener noreferrer">Manage team on Yahoo ↗</a></div></header>
+    const delayed=!Number.isFinite(Date.parse(last))||Date.now()-Date.parse(last)>3*3600000||
+      (match.source==='schedule'?hub.sections?.schedule?.status==='stale':db.yahoo?.stale);
+    $('hubHome').innerHTML=`<header class="overview-heading"><div><h2>League overview</h2><p>${esc(db.currentSeason||'2026')} season${teams.length?' · '+teams.length+' teams':''}</p></div><div class="overview-heading-tools"><div class="hub-status overview-refresh"><button id="refreshLeague" type="button" class="hub-btn" title="Check for a new league snapshot">Refresh</button><div><strong>Updated ${esc(date(last))}</strong><span class="${delayed?'delayed':''}">${delayed?'Scores may be out of date':'Yahoo score snapshot'}</span></div></div><a class="overview-yahoo" href="${esc(document.querySelector(".nav-external").href)}" target="_blank" rel="noopener noreferrer">Manage team on Yahoo ↗</a></div></header><div id="refreshStatus" role="status"></div>
     <div class="hub-intro overview-grid"><section class="overview-panel overview-scoreboard" aria-labelledby="overviewMatchupsTitle"><div class="overview-panel-head"><div><h3 id="overviewMatchupsTitle">Week ${esc(current)} matchups</h3><p>Scores may change while games are in progress.</p></div><button class="hub-btn" id="allMatchups">All weeks →</button></div><div class="overview-games">${homeScores(match.games)}</div>${match.source==='schedule'?`<div class="overview-panel-foot">${note('schedule')}</div>`:''}</section>
-    <section class="overview-panel overview-standings" aria-labelledby="overviewStandingsTitle"><div class="overview-panel-head"><div><h3 id="overviewStandingsTitle">Standings</h3><p>${standingsAvailable?'Through Week '+esc(db.yahoo?.week||'—')+' · Completed weeks':'Awaiting verified final results'}</p></div><button class="hub-btn" id="allStandings">Full standings →</button></div>${standingsAvailable?`<div class="hub-summary"><table class="overview-standings-table"><caption class="sr-only">Current adjusted standings</caption><thead><tr><th scope="col"><span class="sr-only">Rank</span>#</th><th scope="col">Team</th><th scope="col">Record</th><th scope="col">Points</th></tr></thead><tbody>${rows.map(t=>`<tr><td><span class="overview-rank ${Number(t.rank)===1?'is-first':''}">${esc(t.rank)}</span></td><th scope="row"><span class="overview-standing-team">${teamMark(t.name)}<span>${esc(t.name)}</span></span></th><td class="overview-record">${esc(displayRecord(t))}</td><td class="overview-points">${fmt(t.points)}</td></tr>`).join('')}</tbody></table></div><div class="overview-panel-foot overview-standings-note">Adjusted record = matchup wins + top-half scoring wins. Updates after the week is final; later corrections may change results.</div>`:'<p class="hub-empty">Completed standings unavailable; retrying after results are verified.</p>'}</section></div>
+    <section class="overview-panel overview-standings" aria-labelledby="overviewStandingsTitle"><div class="overview-panel-head"><div><h3 id="overviewStandingsTitle">Standings</h3><p>${standingsAvailable?'Through Week '+esc(db.yahoo?.week||'—')+(db.yahoo.stale?' · Last verified results':' · Completed weeks'):'Awaiting verified final results'}</p></div><button class="hub-btn" id="allStandings">Full standings →</button></div>${standingsAvailable?`<div class="hub-summary"><table class="overview-standings-table"><caption class="sr-only">Current adjusted standings</caption><thead><tr><th scope="col"><span class="sr-only">Rank</span>#</th><th scope="col">Team</th><th scope="col">Record</th><th scope="col">Points</th></tr></thead><tbody>${rows.map(t=>`<tr><td><span class="overview-rank ${Number(t.rank)===1?'is-first':''}">${esc(t.rank)}</span></td><th scope="row"><span class="overview-standing-team">${teamMark(t.name)}<span>${esc(t.name)}</span></span></th><td class="overview-record">${esc(displayRecord(t))}</td><td class="overview-points">${fmt(t.points)}</td></tr>`).join('')}</tbody></table></div><div class="overview-panel-foot overview-standings-note">Adjusted record = matchup wins + top-half scoring wins. Updates after the week is final; later corrections may change results.</div>`:'<p class="hub-empty">Completed standings unavailable; retrying after results are verified.</p>'}</section></div>
     <section class="overview-panel overview-activity" aria-labelledby="overviewActivityTitle"><div class="overview-panel-head"><div><h3 id="overviewActivityTitle">Latest league moves</h3><p>Completed adds, drops, and trades.</p></div><button class="hub-btn" id="allActivity">View activity →</button></div>${homeMoves(activity.slice(0,4))}<div class="overview-panel-foot">${note('transactions')}</div></section>`;
     $('allMatchups').onclick=()=>navigate('matchups');$('allStandings').onclick=()=>window.openStandingsBreakdown();$('allActivity').onclick=()=>navigate('activity');
   }
@@ -86,7 +95,8 @@ window.initLeagueHub = function(db) {
     const p=panel.getBoundingClientRect(),r=row.getBoundingClientRect(),head=panel.querySelector('thead').getBoundingClientRect().height;
     if(r.top<p.top+head)panel.scrollTop-=p.top+head-r.top;else if(r.bottom>p.bottom)panel.scrollTop+=r.bottom-p.bottom;
   }
-  new ResizeObserver(()=>requestAnimationFrame(scrollSelectedTeam)).observe($('teamDirectory'));
+  const directoryObserver=new ResizeObserver(()=>requestAnimationFrame(scrollSelectedTeam));
+  directoryObserver.observe($('teamDirectory'));
   function weeklyResults(points,open=false){
     if(!points.length)return '';
     return `<details class="team-weekly" ${open?'open':''}><summary>Weekly results <span>${points.length} completed weeks</span></summary>${table(['Week','Score','Matchup','Top half'],points.map(w=>`<tr><th scope="row">${esc(w.week)}</th><td class="num">${fmt(w.points)}</td><td>${esc(w.result||'—')}</td><td>${esc(w.pointResult==='P'?'Yes':w.pointResult==='X'?'No':'—')}</td></tr>`).join(''))}</details>`;
@@ -127,8 +137,8 @@ window.initLeagueHub = function(db) {
     $('playerCount').textContent=`${filtered.length} players · current rosters + up to 200 available players by season points`;
     $('playerResults').innerHTML=filtered.length?table(['Player','NFL','Fantasy team / availability','Season points','Bye'],filtered.map(p=>`<tr><td>${image(p.image)}${playerLink(p)}${badge(p.status,true)}<span class="hub-sub">${esc(p.position)}</span></td><td>${esc(p.nflTeam)}</td><td>${esc(p.owner)}</td><td class="num">${fmt(p.season)}</td><td>${esc(p.bye||'—')}</td></tr>`).join('')):empty('No players match these filters. Try another name or position.');wirePlayers($('playerResults'));$('playerFreshness').innerHTML=note('available')+note('playerStats');}
   ['playerSearch','playerPosition','playerOwner','playerSort'].forEach(id=>$(id).addEventListener(id==='playerSearch'?'input':'change',renderPlayers));renderPlayers();
-  function showPlayer(key){const historical=Object.values(hub.rosters||{}).flatMap(week=>Object.values(week).flat()).find(p=>p.key===key);const p=pool.find(p=>p.key===key)||hub.playerStats?.[key]||historical;if(!p)return;const stats=hub.playerStats?.[key]||(!historical||pool.some(x=>x.key===key)?p:{});
-    $('playerDialogBody').innerHTML=`<header><div><p class="eyebrow">Player detail</p><h2>${esc(p.name)}</h2></div><button class="hub-btn" id="closePlayer">Close</button></header><p>${esc(p.position)} · ${esc(p.nflTeam)} ${badge(p.statusNote||p.status,true)}</p><p>${esc(p.owner||'')} · Bye: ${esc(p.bye||'—')}</p><h3>Season statistics</h3><dl><dt>Fantasy points</dt><dd>${fmt(p.season??stats.points)}</dd>${Object.entries(stats.stats||{}).filter(([id])=>hub.statCategories?.[id]).map(([id,v])=>`<dt>${esc(hub.statCategories[id])}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="hub-sub">Actual results from the latest Yahoo snapshot. These are not projections.</p>`;
+  function showPlayer(key){const historical=Object.values(hub.rosters||{}).flatMap(week=>Object.values(week).flat()).find(p=>p.key===key);const p=pool.find(p=>p.key===key)||hub.playerStats?.[key]||historical;if(!p)return;const stats=hub.playerStats?.[key]||(p.available?p:null);
+    $('playerDialogBody').innerHTML=`<header><div><p class="eyebrow">Player detail</p><h2>${esc(p.name)}</h2></div><button class="hub-btn" id="closePlayer">Close</button></header><p>${esc(p.position)} · ${esc(p.nflTeam)} ${badge(p.statusNote||p.status,true)}</p><p>${esc(p.owner||'')} · Bye: ${esc(p.bye||'—')}</p><h3>Season statistics</h3><dl><dt>Fantasy points</dt><dd>${fmt(stats?.points)}</dd>${Object.entries(stats?.stats||{}).filter(([id])=>hub.statCategories?.[id]).map(([id,v])=>`<dt>${esc(hub.statCategories[id])}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="hub-sub">${!stats?'Season totals are unavailable for this player.':esc(date(hub.sections?.[p.available?'available':'playerStats']?.updatedAt))}</p>`;
     $('closePlayer').onclick=()=>$('playerDialog').close();$('playerDialog').showModal();}
   $('activityTools').innerHTML=select('activityKind','Transaction type','<option value="">All completed moves</option><option value="trade">Trades</option><option value="add">Adds</option><option value="drop">Drops</option>')+'<label>Search activity<input id="activitySearch" type="search" placeholder="Player or team"></label>';
   function renderActivity(){const kind=$('activityKind').value,q=$('activitySearch').value.toLowerCase();const list=activity.filter(t=>(!kind||t.type.includes(kind))&&(!q||JSON.stringify(t.players).toLowerCase().includes(q)));$('activityContent').innerHTML=moves(list)+note('transactions');}
@@ -147,6 +157,5 @@ window.initLeagueHub = function(db) {
   }
   $('matchupWeeks').querySelectorAll('button').forEach(b=>b.onclick=()=>renderSchedule(b.dataset.week));
   if(weeks.length){const selected=weeks.includes(current)?current:weeks.at(-1);renderSchedule(selected);requestAnimationFrame(()=>{const row=$('matchupWeeks'),btn=row.querySelector('.active');if(btn) row.scrollLeft=btn.offsetLeft-row.offsetLeft-Math.max(0,(row.clientWidth-btn.offsetWidth)/2)});}
-  $('lockLeague').textContent='Sign out';
-  $('lockLeague').onclick=()=>{const form=document.createElement('form');form.method='POST';form.action='/api/auth/logout';document.body.appendChild(form);form.submit()};
+  return ()=>directoryObserver.disconnect();
 };

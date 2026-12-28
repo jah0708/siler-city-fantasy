@@ -13,7 +13,15 @@ Read [AGENTS.md](../AGENTS.md), [the adoption record](engineering/ADOPTION.md) a
 3. After successful non-PR synchronization, `export-login-snapshot.yml` publishes only encrypted member snapshots on `login-trial-data`. This exporter makes no Yahoo calls and does not change the provider token chain. The API's private decryption key is server-only.
 4. The member API validates the session and configured season-specific league before decrypting/returning the snapshot. Preserve Yahoo membership checks at sign-in, PKCE/state/nonce and identity validation, secure cookies, origin-checked POST sign-out and private/no-store responses. See the member-site README for settings and exact boundaries.
 
-The existing scheduled workflow runs every three hours and supports manual dispatch. Reuse it; do not add another importer or export producer. A green workflow can include a safe provider no-op, so verify data freshness and the completed operation before claiming a live refresh. The source merge, import, export and hosted member experience are distinct results.
+The existing scheduled workflow requests a run at minute 17 of each hour and supports manual dispatch. Reuse it; do not add another importer or export producer. A green workflow can include a safe provider no-op, so verify data freshness and the completed operation before claiming a live refresh. The source merge, import, export and hosted member experience are distinct results.
+
+## Refresh and season close
+
+GitHub may delay scheduled starts. Visible member tabs check for a new snapshot every 15 minutes. Refresh checks the latest export without issuing a Yahoo import. The overview warns when the selected scores are stale or more than three hours old. Check the import logs, archive commit, export receipt and member view independently. A delayed section retains its last successful timestamp.
+
+Keep the active season set through the January games and correction period. The importer defaults to 2026 regardless of calendar year. For the next season, verify the prior regular-season cutoff, every postseason week and final results. Back up the current encrypted revision. In the existing workflow set YAHOO_SEASON and YAHOO_LEAGUE_ID together and set the repository variable SCFL_ROLLOVER_FROM_SEASON to the year being closed. Do this after the first verified regular-season week of the next season is available. A rollover requires a complete new hub matching its standings. The same atomic write saves the old season, postseason and compressed private history. Only the standings and postseason history are included from the new archive in member exports.
+
+Coordinate the season-specific SCFL_LEAGUE_KEY on the member host and set SCFL_LEAGUE_ID if the league ID changed. The API rejects mismatches between the session, configured league and snapshot. Verify the resulting export, a new Yahoo login, prior-year history, matchup links and new standings, then clear the rollover variable. If verification fails, keep the last good encrypted archive and restore matching member configuration and snapshot. Never restore an old token chain or rotate credentials as part of a season change.
 
 ## Credentials and Yahoo reauthorization
 

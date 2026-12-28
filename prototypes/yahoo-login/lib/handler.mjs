@@ -1,5 +1,6 @@
 import { readSettings,seal,unseal,cookie,setCookie,SESSION,TRANSACTION,decryptTrialSnapshot,decryptTrialEnvelope } from './security.mjs';
 import { createYahoo } from './yahoo.mjs';
+import { createHash } from 'node:crypto';
 import HISTORICAL_PATCH from './historical-playoff-patch.mjs';
 const TRIAL_SNAPSHOT='https://raw.githubusercontent.com/jah0708/siler-city-fantasy/login-trial-data/snapshot.enc.json';
 // Workbook corrections are encrypted to the same key as the member snapshot.
@@ -62,7 +63,13 @@ export function createHandler({env=process.env,fetcher=fetch,yahooFactory=create
     if(db.hub?.leagueKey!==settings.leagueKey)throw new Error('Wrong season snapshot');
     // A rotated key or unavailable correction must never prevent league access.
     if(db.playoffs&&historicalPatch){try{applyHistoricalPlayoffPatch(db,decryptTrialEnvelope(historicalPatch,settings.dataPrivateKey));}catch{console.warn('Historical playoff details are temporarily unavailable.')}}
-    return response(db);
+    // Recheck after a slow upstream fetch. Neither a full response nor a version
+    // match can prolong the member's original one-hour authorization.
+    if(member.exp*1000<=Date.now())return response({error:'Sign in with Yahoo to view the league.'},401);
+    const version=createHash('sha256').update(text).digest('hex');
+    const headers={'X-League-Version':version,'X-Session-Expires':String(member.exp)};
+    if(request.headers.get('X-League-Version')===version)return new Response(null,{status:204,headers:{...privateHeaders,...headers}});
+    return response(db,200,headers);
    }
    return response({error:'Not found'},404);
   }catch{return response({error:'Sign-in service is temporarily unavailable.'},503)}

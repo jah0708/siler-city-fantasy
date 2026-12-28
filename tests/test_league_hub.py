@@ -51,7 +51,7 @@ class HubTests(unittest.TestCase):
             if path.endswith('/settings'): return {'settings':{'uses_playoff':'0'}}
             if '/stat_categories' in path: return {'stats':[{'stat':{'stat_id':'9','display_name':'Rush yards'}}]}
             if '/roster;' in path or '/players;' in path: return {'players':[{'player':p()}]}
-            if '/transactions;' in path: return {'transactions':[{'transaction':{'type':'trade','transaction_key':'tr1','timestamp':'1','players':[{'player':p()}]}}]}
+            if '/transactions;' in path: return {'transactions':[{'transaction':{'type':'trade','status':'successful','transaction_key':'tr1','timestamp':'1','players':[{'player':p()}]}}]}
             if '/draftresults' in path: return {'draft_results':[{'draft_result':{'pick':'1','round':'1','team_key':keys[0],'player_key':'p1'}}]}
             if '/matchups' in path: return {'matchups':[{'matchup':{'week':'3','status':'preevent','teams':[{'team':{'team_key':keys[0],'name':'Team 0'}},{'team':{'team_key':keys[1],'name':'Team 1'}}]}}]}
             raise AssertionError(path)
@@ -62,6 +62,7 @@ class HubTests(unittest.TestCase):
         self.assertEqual(len(result['rosters']['3']),10)
         self.assertEqual(len(result['schedule']['3']),1)
         self.assertEqual(result['draft'][0]['name'],'Sample Player')
+        self.assertEqual(result['transactions'][0]['key'],'tr1')
         self.assertEqual(result['errors'],{})
 
     def test_playoff_settings_and_actual_games_are_imported_without_guessing(self):
@@ -76,7 +77,7 @@ class HubTests(unittest.TestCase):
                       'teams':[{'team':{'team_key':keys[0],'name':'Team 0','team_points':{'total':'120.5'}}},
                                {'team':{'team_key':keys[1],'name':'Team 1','team_points':{'total':'115'}}}]}
                 regular={'week':'15','status':'postevent','is_playoffs':'0',
-                         'teams':[{'team':{'team_key':keys[2],'name':'Team 2'}},{'team':{'team_key':keys[3],'name':'Team 3'}}]}
+                         'teams':[{'team':{'team_key':keys[2],'name':'Team 2','team_points':{'total':'98'}}},{'team':{'team_key':keys[3],'name':'Team 3','team_points':{'total':'0'}}}]}
                 unknown={'week':'15','status':'midevent',
                          'teams':[{'team':{'team_key':keys[4],'name':'Team 4'}},{'team':{'team_key':keys[5],'name':'Team 5'}}]}
                 consolation={'week':'15','status':'preevent','is_consolation':'1',
@@ -84,6 +85,7 @@ class HubTests(unittest.TestCase):
                 return {'matchups':[{'matchup':game},{'matchup':game},{'matchup':regular},
                                     {'matchup':unknown},{'matchup':consolation}]}
             if '/scoreboard;week=16' in path: return {'matchups':[]}
+            if path.endswith('/standings'): return {'teams':[{'team':{'team_key':keys[0],'team_standings':{'playoff_seed':'2'}}},{'team':{'team_key':keys[1],'rank':'4'}}]}
             if '/stat_categories' in path: return {'stats':[{'stat':{'stat_id':'9','display_name':'Rush yards'}}]}
             if '/roster;' in path or '/players;' in path: return {'players':[{'player':p()}]}
             if '/transactions;' in path: return {'transactions':[]}
@@ -98,6 +100,7 @@ class HubTests(unittest.TestCase):
         game=pinfo['weeks']['15'][0]
         self.assertEqual([p['points'] for p in game['teams']],[120.5,115.0])
         self.assertEqual(game['winnerKey'],keys[0]);self.assertFalse(game['isConsolation'])
+        self.assertEqual([team['seed'] for team in game['teams']], [2, None])
         self.assertEqual(pinfo['weeks']['15'][1]['playoffs'],'0')
         self.assertIsNone(pinfo['weeks']['15'][1]['isConsolation'])
         self.assertIsNone(pinfo['weeks']['15'][2]['playoffs'])

@@ -12,3 +12,25 @@ test('verified member receives minimal encrypted session with no Yahoo tokens',a
 test('valid session authorizes fresh no-store data, wrong league rejected',async()=>{const fixture=encryptedFixture();let calls=0;const h=createHandler({env:baseEnv,yahooFactory:factory,fetcher:async()=>{calls++;return Response.json(fixture.payload)}});const token=await seal({subject:'member-id',leagueKey:baseEnv.SCFL_LEAGUE_KEY},settingsKey,'member',3600);const r=await h(request('/api/league',{headers:{cookie:`${SESSION}=${token}`}}));assert.equal(r.status,200);assert.deepEqual(await r.json(),fixture.db);assert.equal(calls,1);assert(r.headers.get('cache-control').includes('no-store'));const wrong=await seal({subject:'member-id',leagueKey:'998.l.844486'},settingsKey,'member',3600);assert.equal((await h(request('/api/league',{headers:{cookie:`${SESSION}=${wrong}`}}))).status,401);});
 test('logout requires same-origin POST and clears both cookies',async()=>{const h=createHandler({env:baseEnv,yahooFactory:factory});assert.equal((await h(request('/api/auth/logout'))).status,405);assert.equal((await h(request('/api/auth/logout',{method:'POST',headers:{origin:'https://attacker.example'}}))).status,403);const r=await h(request('/api/auth/logout',{method:'POST',headers:{origin:baseEnv.APP_ORIGIN}}));assert.equal(r.status,303);assert.equal(r.headers.getSetCookie().length,2);assert(r.headers.getSetCookie().every(c=>c.includes('Max-Age=0')));});
 test('disabled preview fails closed without external calls',async()=>{const h=createHandler({env:{},fetcher:()=>{throw Error('unexpected')}});assert.equal((await h(request('/api/league'))).status,503);assert.deepEqual(await (await h(request('/api/config'))).json(),{enabled:false});});
+test('conditional refresh requires the original session and never extends it',async()=>{
+ let fixture=encryptedFixture();
+ const h=createHandler({env:baseEnv,yahooFactory:factory,fetcher:async()=>Response.json(fixture.payload)});
+ const token=await seal({subject:'member-id',leagueKey:baseEnv.SCFL_LEAGUE_KEY},settingsKey,'member',3600);
+ const cookie=SESSION+'='+token;
+ const get=headers=>h(request('/api/league',{headers}));
+ const first=await get({cookie});
+ const version=first.headers.get('X-League-Version');
+ assert.match(version,/^[a-f0-9]{64}$/);
+ const session=await (await h(request('/api/auth/session',{headers:{cookie}}))).json();
+ assert.equal(Number(first.headers.get('X-Session-Expires')),session.expiresAt);
+ const headers={cookie,'X-League-Version':version};
+ const match=await get(headers);
+ assert.equal(match.status,204);
+ assert.equal(await match.text(),'');
+ assert.equal(Number(match.headers.get('X-Session-Expires')),session.expiresAt);
+ assert.equal(match.headers.has('Set-Cookie'),false);
+ assert.match(match.headers.get('cache-control'),/private, no-store/);
+ assert.equal((await get({'X-League-Version':version})).status,401);
+ fixture=encryptedFixture();
+ assert.equal((await get(headers)).status,200);
+});
