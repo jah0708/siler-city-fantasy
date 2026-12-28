@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from math import isfinite
 from time import sleep
+from verify_postseason import verify_postseason, report_postseason
 
 
 def value(node, key, default=None):
@@ -301,13 +302,17 @@ def collect(token, league_key, current, end, previous, api):
         return sorted(picks, key=lambda p: int(p['pick'] or 0))
     section('draft', draft)
 
+    # Retain both teams' original views in memory until verification. Neither
+    # deduplicated schedule rows nor a prior snapshot are independent evidence.
+    team_feeds = {}
     def schedule():
-        data = get(f'team/{keys[0]}/matchups;weeks={",".join(str(w) for w in range(1, end+1))}')
-        # Request every team's schedule and deduplicate the pair for each week.
-        all_data = [data] + [get(f'team/{k}/matchups') for k in keys[1:]]
+        requested = ','.join(str(w) for w in range(1, end + 1))
+        for key in keys:
+            data = get(f'team/{key}/matchups;weeks={requested}')
+            team_feeds[key] = checked_items(data, 'matchups', 'matchup')
         result, seen = {}, set()
-        for data in all_data:
-            for m in checked_items(data, 'matchups', 'matchup'):
+        for page in team_feeds.values():
+            for m in page:
                 week = str(value(m, 'week', ''))
                 pair = []
                 for t in entities(m, 'team'):
@@ -353,11 +358,13 @@ def collect(token, league_key, current, end, previous, api):
         weeks = {}
         cached_seeds = {t['key']: t['seed'] for games in old_weeks.values() for g in games
                         for t in g['teams'] if t.get('seed')}
-        seeds = {}
+        cached_seeds.update(previous.get('playoffs', {}).get('seeds', {}))
+        boards = {}
         for week in range(start, min(current, end) + 1):
             data = get(f'league/{league_key}/scoreboard;week={week}')
             games, seen = [], set()
-            for matchup in checked_items(data, 'matchups', 'matchup'):
+            boards[str(week)] = checked_items(data, 'matchups', 'matchup')
+            for matchup in boards[str(week)]:
                 if str(value(matchup, 'week', week)) != str(week):
                     raise ValueError('Unexpected playoff week')
                 raw_playoff = str(value(matchup, 'is_playoffs', '')).lower()
@@ -375,7 +382,6 @@ def collect(token, league_key, current, end, previous, api):
                 if identity[0] == identity[1] or identity in seen:
                     continue
                 seen.add(identity)
-                seeds.update({t['key']: t['seed'] for t in pair if t['seed']})
                 consolation = (True if raw_consolation in ('1', 'true') else
                                False if raw_consolation in ('0', 'false') else None)
                 playoff_flag = ('1' if raw_playoff in ('1', 'true') else
@@ -387,22 +393,30 @@ def collect(token, league_key, current, end, previous, api):
             if games:
                 weeks[str(week)] = games
         verify_games(weeks, old_weeks)
-        # Yahoo may expose seeds only on team standings. Never use Yahoo rank
-        # or replace the league's independently calculated standings.
-        participants = [t for games in weeks.values() for g in games for t in g['teams']]
-        if any(t['key'] not in seeds for t in participants):
+        # One current standings observation covers even teams on a bye.
+        # Never substitute rank or overwrite league-adjusted standings.
+        standing_teams = []
+        if current >= start:
             try:
                 standings = get(f'league/{league_key}/standings')
-                for t in entities(standings, 'team'):
-                    key, seed = value(t, 'team_key'), playoff_seed(t, len(keys))
-                    if seed and key in keys:
-                        seeds.setdefault(key, seed)
-            except (RuntimeError, OSError, TypeError, ValueError, KeyError):
+                standing_teams = checked_items(standings, 'teams', 'team')
+            except Exception:
                 print('::warning::Optional Yahoo playoff seeds unavailable.')
-        for team in participants:
-            team['seed'] = seeds.get(team['key'], cached_seeds.get(team['key']))
-        return {'enabled': True, 'startWeek': start, 'endWeek': end,
-                'teamsCount': count, 'weeks': weeks}
+        info = {'enabled': True, 'startWeek': start, 'endWeek': end,
+                'teamsCount': count, 'weeks': weeks, 'seeds': {}, 'seedSources': {}}
+        check = verify_postseason(info, keys, current, boards, team_feeds, standing_teams, cached_seeds)
+        if check['status'] in ('verified', 'live') and any(
+                sections[s]['status'] != 'ok' for s in ('teams', 'schedule')):
+            check['status'] = 'incomplete'
+        info['verification'] = check
+        report_postseason(check)
+        return info
     section('playoffs', playoffs)
+    if sections['playoffs']['status'] != 'ok':
+        check = {'status': 'incomplete', 'refreshFailed': 1, 'weeks': {}}
+        if hub.get('playoffs', {}).get('verification', {}).get('status') in ('verified', 'live'):
+            hub['playoffs'] = {**hub['playoffs'], 'verification': check,
+                               'seedSources': {k: 'saved' for k in hub['playoffs'].get('seeds', {})}}
+        report_postseason(check)
     print('League hub imported: ' + ', '.join(f'{k}={len(hub.get(k, []))}' for k in ['teams','rosters','playerStats','available','transactions','draft','schedule']))
     return hub

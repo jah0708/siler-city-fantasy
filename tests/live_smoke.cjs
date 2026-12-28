@@ -1,6 +1,31 @@
 // Production-shape verification. No private values or screenshots are logged or uploaded.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+async function checkPostseason(page,p){
+  if(!p?.weeks)return;
+  const source=Object.entries(p.weeks).flatMap(([week,games])=>games.map(g=>({...g,week})));
+  if(!source.length)return;
+  const cards=await page.locator('#playoffBracket .tournament .bracket-game[data-team1]').evaluateAll(nodes=>nodes.map(el=>({
+    ...el.dataset,teams:[...el.querySelectorAll('.bracket-team')].map(row=>({
+      seed:Number(row.querySelector('.seed')?.textContent)||null,score:row.querySelector('.bracket-score').textContent
+    }))
+  })));
+  assert.equal(cards.length,source.length);
+  for(const g of source){
+    const [a,b]=g.teams;
+    const card=cards.find(c=>c.week===g.week&&[a.key,b.key].includes(c.team1)&&[a.key,b.key].includes(c.team2)&&c.team1!==c.team2);
+    assert(card);
+    assert.equal(card.winner,g.status==='postevent'&&g.teams.every(t=>t.points!=null)?g.winnerKey||'':'');
+    for(const t of g.teams){
+      const row=card.teams[t.key===card.team1?0:1];
+      assert.equal(row.seed,p.seeds?.[t.key]??t.seed??null);
+      const missing=t.points==null||(g.status==='preevent'&&Number(t.points)===0);
+      assert.equal(row.score,missing?'—':Number(t.points).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}));
+    }
+  }
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log(`Postseason rendering matched ${cards.length} games, ${cards.length*2} score slots, ${await page.locator('.bye-team').count()} byes and ${await page.locator('.tournament .placement-game[data-team1]').count()} recorded placement games.`);
+}
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try {
@@ -17,6 +42,7 @@ const assert=require('node:assert/strict');
  for(const view of ['teams','players','activity','standings','matchups','playoffs','draft','history']){
    await openView(view);
    assert(await page.locator(`#${view}`).isVisible(),view+' view did not open');
+   if(view==='playoffs')await checkPostseason(page,db.hub?.playoffs);
   }
   await openView('players');
   assert((await page.locator('#playerResults tbody tr').count())>=200,'Player import unexpectedly small');
