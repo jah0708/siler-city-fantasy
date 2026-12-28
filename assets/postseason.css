@@ -1,0 +1,125 @@
+/* Playoffs use one visual language for both Yahoo and the league archive. */
+.cup{flex:none;width:1.25em;height:1.25em;color:#eac773}
+nav .nav-btn[data-view=playoffs]{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:800;color:#ffdc89}
+nav .nav-btn.nav-primary[data-view=playoffs]:not(.active){color:#ffdc89}
+.playoff-feature{display:flex;align-items:center;gap:16px;margin:0 0 18px;padding:17px 24px;border-radius:10px;background:linear-gradient(105deg,#132a44,#263f60 60%,#1c344f);color:white;box-shadow:inset 4px 0 #d4a64c}
+.playoff-feature .cup{width:46px;height:46px}
+.playoff-feature h3{font:700 1.72rem/1.1 Georgia,serif;margin:3px 0 0;color:#fff;letter-spacing:-.02em}
+.playoff-feature>div>span{font-size:.66rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f1d493}
+.feature-links,.playoff-tools>div{display:flex;gap:8px}
+.feature-links{margin-left:auto}
+.feature-links button,.playoff-tools button{cursor:pointer;border-radius:6px;min-height:44px;padding:10px 15px;background:#fff1;border:1px solid #ffffff60;font:700 .85rem/1.2 system-ui;color:#fff}
+.feature-links button:first-child{background:#f4d68b;border-color:#f4d68b;color:#1c314c}
+.feature-links button:hover{background:#fff;color:#162c48}
+.feature-links button span{margin-left:10px}
+#playoffs .section-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;gap:8px}
+#playoffs .section-head h2{font-size:clamp(1.8rem,3vw,2.2rem)}
+#playoffNote{margin:0;text-align:right;font-size:.8rem;line-height:1.4;color:#536579}
+#playoffYears{gap:3px;padding:0;margin-bottom:10px}
+#playoffYears .year-btn{padding:8px 13px;border-radius:5px}
+#playoffBracket>.playoff-games{padding:0;border:0;background:transparent}
+.playoff-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.playoff-tools button{background:white;border:1px solid #bec9d6;color:#223951;font-size:.81rem}
+.playoff-tools button:hover{background:#dae5f2}
+.playoff-tools>span{font-size:.78rem;color:#455972;font-weight:550}
+.playoff-tools .delayed{color:#8a4c07}
+.in-play:before{content:"";display:inline-block;width:7px;height:7px;background:#0f8a64;border-radius:50%;margin-right:6px;vertical-align:1px}
+#playoffBracket .tournament{scroll-margin-top:62px}
+#playoffBracket .tournament:focus:not(:focus-visible){outline:none}
+#playoffBracket .tournament:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#playoffBracket .bracket-section,#playoffBracket .playoff-games .bracket-section{border:1px solid #ced7e1;border-radius:10px;background:#f6f8fb;margin:0 0 18px}
+#playoffBracket .bracket-section-head,#playoffBracket .playoff-games .bracket-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;padding:13px 20px;background:#1c334f;border:0}
+#playoffBracket .bracket-section-head h3,#playoffBracket .playoff-games .bracket-section-head h3{font:700 1.27rem/1.25 Georgia,serif;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;color:white}
+#playoffBracket .bracket-section-head p{color:#c9daef;font-size:.77rem;font-weight:550;margin:0}
+#playoffBracket #consolation .bracket-section-head,#playoffBracket .consolation .bracket-game-head{background:#184b52}
+#playoffBracket #consolation .bracket-section-head p,#playoffBracket .consolation .bracket-game-head,#playoffBracket .consolation .game-status{color:#e0f3f3}
+#playoffBracket .bracket.yahoo-rounds{gap:clamp(26px,3.2vw,52px);padding:15px 20px 20px;grid-auto-columns:minmax(0,1fr);width:auto;max-width:none;min-width:0}
+#playoffBracket .round h4,#playoffBracket .bracket.yahoo-rounds .round h4,.places>h4{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font:800 .72rem/1.35 system-ui;text-transform:uppercase;letter-spacing:.09em;color:#334963;margin:0 0 10px;padding:0 0 8px;border-bottom:2px solid #d4dfea}
+#playoffBracket .round h4 span{font-size:.65rem;font-weight:650;letter-spacing:.05em;color:#536881}
+#playoffBracket .round-final h4{border-color:#cc9b37}
+#playoffBracket .round:has(.in-play) h4{border-color:#168360;color:#11674f}
+#playoffBracket .round-games{gap:16px}
+.feed-pair{display:grid;gap:8px}
+#playoffBracket .bracket-game,.bye-team{border:1px solid #c8d4e1;background:white;border-radius:7px;box-shadow:0 2px 4px #1933500b}
+#playoffBracket .bracket-game:has(.in-play){border-color:#9abdae}
+#playoffBracket .bracket-game-head,#playoffBracket .yahoo-rounds .bracket-game-head{background:#e8eef5;font-size:.72rem;color:#405672;font-weight:700;padding:6px 12px;min-height:27px}
+#playoffBracket .bracket-game-head:has(.in-play){background:#e1f3ee;color:#155748}
+#playoffBracket .game-status{font:700 .65rem/1.3 system-ui;color:inherit;letter-spacing:.03em}
+#playoffBracket .bracket-team,.bye-team,.pending-team{min-height:42px;padding:8px 12px;gap:6px;color:#213850;font:650 .89rem/1.35 system-ui}
+#playoffBracket .team-label{gap:8px}
+#playoffBracket .seed{display:inline-grid;place-items:center;border-radius:50%;width:23px;height:23px;background:#223c5b;color:#fff;font-weight:750}
+#playoffBracket #consolation .seed{background:#20545b}
+#playoffBracket .is-winner .seed,#playoffBracket #consolation .is-winner .seed{background:#f3ce75;color:#26364b}
+#playoffBracket .bracket-team.is-winner{background:#fff7e4}
+#playoffBracket .bracket-team.is-loser{color:#59687a}
+#playoffBracket .bracket-score{font:800 1.1rem/1.15 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#playoffBracket .round-final .bracket-game-head{background:#223d60;color:#f6d489}
+#playoffBracket .round-final .bracket-game-head .game-status{color:inherit}
+#playoffBracket .round-final .in-play:before{background:#6de5bf}
+#playoffBracket .round-final .bracket-game{border:1px solid #be913b;box-shadow:0 4px 16px #78541310}
+#playoffBracket .bracket-links path{stroke:#7b91ab;stroke-width:2}
+#playoffBracket .bracket-links .future-link{stroke:#af8940;stroke-dasharray:4 5}
+.bye-team{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;background:#edf2f8;overflow-wrap:anywhere}
+.bye-team b{font-size:.66rem;text-transform:uppercase;letter-spacing:.08em;color:#50657e}
+.pending-team{display:flex;align-items:center;color:#526781;font-weight:500}
+.pending-team+.pending-team,.pending-team+.bracket-team,.bracket-team+.pending-team{border-top:1px dashed #d3dde8}
+.places{display:grid;grid-template-columns:minmax(110px,.48fr) 1fr 1fr;gap:18px;align-items:center;background:#eaf0f6;border-top:1px solid #d6e0ec;padding:14px 20px}
+.places>h4{border:0;margin:0;padding:0}
+#consolation .places{grid-template-columns:minmax(110px,.48fr) 2fr}
+#playoffBracket .places .bracket-game-head{padding:6px 12px}
+#playoffBracket .places .bracket-team,#playoffBracket .places .pending-team{min-height:36px;padding-block:6px;font-size:.84rem}
+#playoffBracket .places .bracket-score{font-size:.98rem}
+.playoff-games details>summary{color:#294862}
+#playoffBracket .finish-section{background:white}
+.seed-list table{width:100%;border-collapse:collapse;font-size:.88rem;color:#213850;font-variant-numeric:tabular-nums}
+.seed-list td,.seed-list th{text-align:left;padding:10px 8px;border-bottom:1px solid #dae2eb;overflow-wrap:anywhere}
+.seed-list thead th{font-size:.73rem;color:#536780}
+.seed-list tr>:first-child{width:66px}
+.seed-list tr>:last-child{text-align:right}
+.seed-list tr:nth-child(6)>*{border-bottom:2px solid #c6a359}
+.seed-list tr:nth-child(n+7){color:#1a5057}
+@media(max-width:540px){
+  .seed-list table{font-size:.77rem;table-layout:fixed}
+  .seed-list td,.seed-list th{padding:9px 2px}
+  .seed-list tr>:first-child{width:35px}
+  .seed-list tr>:nth-child(3){width:90px;font-size:.7rem}
+  .seed-list tr>:last-child{width:40px}
+}
+@media(max-width:950px){
+  #playoffBracket .bracket.yahoo-rounds{padding:12px;gap:22px}
+  #playoffBracket .bracket.yahoo-rounds .bracket-team,.bye-team{padding:7px 8px;gap:4px;font-size:.8rem}
+  #playoffBracket .bracket.yahoo-rounds .bracket-score{font-size:.94rem}
+  #playoffBracket .team-label{gap:6px}
+  #playoffBracket .bracket-game-head{gap:4px;flex-wrap:wrap}
+  .places,#consolation .places{padding:12px;gap:10px;grid-template-columns:1fr 1fr}
+  .places>h4{grid-column:1/-1}
+}
+@media(max-width:760px){
+  nav .cup{display:none}
+  .playoff-feature{padding:14px 16px;gap:10px;display:grid;grid-template-columns:auto 1fr}
+  .playoff-feature .cup{width:36px;height:36px}
+  .playoff-feature h3{font-size:1.4rem}
+  .playoff-feature>div>span{font-size:.62rem;letter-spacing:.06em}
+  .feature-links{grid-column:1/-1;margin:0}
+  .feature-links button,.playoff-tools button{flex:1;padding:8px 5px;font-size:.77rem}
+  .feature-links button span{margin-left:2px}
+  .playoff-tools>div{width:100%}
+  .playoff-tools>span,#playoffNote{font-size:.71rem}
+  #playoffYears .year-btn{padding-inline:10px}
+  #playoffBracket .bracket-section-head,#playoffBracket .playoff-games .bracket-section-head{padding:13px 14px;gap:4px;align-items:start;flex-direction:column}
+  #playoffBracket .bracket-section-head p{text-align:left;font-size:.73rem}
+  #playoffBracket .bracket-section-head h3,#playoffBracket .playoff-games .bracket-section-head h3{font-size:1.16rem}
+  #playoffBracket .bracket.yahoo-rounds{display:flex;flex-direction:column;gap:20px;min-width:0;width:100%}
+  .yahoo-rounds .bracket-links{display:none}
+  #playoffBracket .bracket.yahoo-rounds .round:has(.in-play){order:-1}
+  #playoffBracket .bracket.yahoo-rounds .round-games{gap:10px}
+  #playoffBracket .bracket.yahoo-rounds .bracket-game-head{padding:6px 9px}
+  #playoffBracket .bracket.yahoo-rounds .bracket-team,.bye-team{padding:8px;gap:5px;font-size:.87rem}
+  #playoffBracket .bracket.yahoo-rounds .bracket-score{font-size:1rem}
+  #playoffBracket .bracket.yahoo-rounds .round h4{margin-bottom:8px}
+  .places,#consolation .places{grid-template-columns:1fr}
+}
+@media(min-width:540px) and (max-width:760px){
+  #playoffBracket .yahoo-rounds .round-games,.places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #playoffBracket .yahoo-rounds .round-final .round-games{display:block}
+}
