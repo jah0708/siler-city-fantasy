@@ -17,7 +17,7 @@ const fs=require('node:fs');
   db.currentStandings.find(t=>t.name===oldName).name=longName;
   db.hub.teams.find(t=>t.name===oldName).name=longName;
   db.currentStandings[0].ties=1;
-  db.hub.transactions=Array.from({length:4},(_,i)=>({type:'add/drop',timestamp:String(1700000000+i),players:[{name:`Added Player ${i}`,type:'add',from:'Available pool',to:'Team 1'},{name:`Dropped Player ${i}`,type:'drop',from:'Team 1',to:'Available pool'}]}));
+  db.hub.transactions=Array.from({length:4},(_,i)=>({type:'add/drop',status:'successful',timestamp:String(1700000000+i),players:[{name:`Added Player ${i}`,type:'add',from:'Available pool',to:'Team 1'},{name:`Dropped Player ${i}`,type:'drop',from:'Team 1',to:'Available pool'}]}));
   await page.route('**/api/**',route=>route.fulfill({json:new URL(route.request().url()).pathname==='/api/league'?db:{enabled:true}}));
   await page.goto('http://127.0.0.1:8765');
   await page.locator('#allMatchups').waitFor();

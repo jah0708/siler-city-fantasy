@@ -44,12 +44,13 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
 <style>.unlock-card #yahooLogin[hidden]{display:none}.unlock-card{border-top:4px solid #c5a34f}.unlock-card #yahooLogin{display:flex;justify-content:center;width:100%;background:#263a5a;color:#fff;border:0;text-decoration:none;font-weight:700;padding:14px;border-radius:10px}.unlock-card #yahooLogin:focus-visible{outline:3px solid #c5a34f;outline-offset:4px}</style></head>
 <body class="locked">
 <a class="skip-link" href="#mainContent">Skip to league content</a>
-<section class="unlock" id="unlockPanel"><div class="unlock-card"><img src="scfl-logo.png" alt="Siler City Fantasy League logo"><h1>Your league. Your Yahoo.</h1><p>Sign in with the Yahoo account you use for Siler City. Only league members can enter.</p><a id="yahooLogin" class="hub-btn" href="/api/auth/login" hidden>Sign in with Yahoo</a><p id="loginStatus" role="status" aria-live="polite"></p></div></section>
+<section class="unlock" id="unlockPanel"><div class="unlock-card"><img src="scfl-logo.png" alt="Siler City Fantasy League logo"><h1>Your league. Your Yahoo.</h1><p>Sign in with the Yahoo account you use for Siler City. Only league members can enter.</p><a id="yahooLogin" class="hub-btn" href="/api/auth/login" hidden>Sign in with Yahoo</a><p id="loginStatus" role="status" aria-live="polite">Checking league access…</p>
+<div><button type="button" class="hub-btn" id="retryLeague" hidden>Retry</button> <button type="button" class="hub-btn" id="logoutOnError" hidden>Sign out</button></div></div></section>
 
   <div class="masthead"><header class="hero shell">
     <p class="eyebrow">Established 2018 · Siler City, North Carolina</p>
     <div class="brand-lockup"><img class="hero-logo" src="scfl-logo.png" alt="SCFL"><h1>Siler City Fantasy League</h1></div>
-    <div class="hero-copy"><p>The clubhouse for matchups, rosters, league moves, and eight seasons of history.</p><span class="season-pill">2026 season</span></div>
+    <div class="hero-copy"><p>The clubhouse for matchups, rosters, league moves, and season history.</p><span class="season-pill">League season</span></div>
   </header></div>
   <nav aria-label="League navigation"><div class="shell">
     <button class="nav-btn active" data-view="clubhouse" aria-controls="clubhouse" aria-current="page">Overview</button>
@@ -94,28 +95,20 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
     </section>
     <section id="playoffs" class="view"><div class="section-head"><div><p class="eyebrow">The postseason</p><h2>Playoffs</h2></div><p id="playoffNote">Playoff picture</p></div><div class="year-row" id="playoffYears"></div><div class="honors" id="playoffHonors"></div><div class="bracket-shell"><div id="playoffBracket"></div></div></section>
     <section id="draft" class="view"><div class="section-head"><div><p class="eyebrow">Next up</p><h2>Draft</h2></div><p>Draft picks and the commissioner’s next draft order.</p></div><div class="hub-tools" id="draftTools"></div><div id="draftPicks"></div><div id="draftFreshness"></div><h3>Next draft order · commissioner workbook</h3><article class="card"><div class="card-pad"><div class="draft" id="draftList"></div></div></article></section>
-    <section id="history" class="view"><div class="section-head"><div><p class="eyebrow">League archive</p><h2>Season history</h2></div><p>2018–2025</p></div><div class="year-row" id="historyYears"></div><div class="grid"><article class="card champion"><span class="kicker" id="historyYearLabel"></span><strong id="historyWinner"></strong><p class="muted" id="historyMeta"></p></article><article class="card"><div class="card-pad"><span class="kicker">Top five</span><ol class="rank-list" id="historyTop"></ol></div></article></div></section>
+    <section id="history" class="view"><div class="section-head"><div><p class="eyebrow">League archive</p><h2>Season history</h2></div><p id="historyRange"></p></div><div class="year-row" id="historyYears"></div><div class="grid"><article class="card champion"><span class="kicker" id="historyYearLabel"></span><strong id="historyWinner"></strong><p class="muted" id="historyMeta"></p></article><article class="card"><div class="card-pad"><span class="kicker">Top five</span><ol class="rank-list" id="historyTop"></ol></div></article></div></section>
   </main>
   <footer class="shell">Siler City Fantasy League · Historical records from the commissioner workbook · Fantasy data provided by <a href="https://sports.yahoo.com/fantasy/">Yahoo Fantasy</a></footer>
   <dialog id="playerDialog" class="hub-dialog"><div id="playerDialogBody"></div></dialog>
   <script src="assets/hub.js"></script>
+  <script src="assets/session.js"></script>
   <script>
 
-    async function unlockLeague(){
-      const panel=document.getElementById('unlockPanel');
-      const result=await fetch('/api/league',{credentials:'same-origin',cache:'no-store'});
-      if(result.ok){const db=await result.json();panel.hidden=true;document.body.classList.remove('locked');return db;}
-      const config=await fetch('/api/config',{cache:'no-store'}).then(r=>r.ok?r.json():{enabled:false}).catch(()=>({enabled:false}));
-      const errors={not_member:'This Yahoo account is not a member of Siler City. Try the account you use for the league.',cancelled:'Sign-in was cancelled. You can try again.',invalid_session:'Your sign-in expired. Please try again.',verification_failed:'We could not verify your league membership. Please try again.'};
-      const error=new URLSearchParams(location.search).get('login_error');
-      if(error)history.replaceState(null,'',location.pathname);
-      document.getElementById('loginStatus').textContent=errors[error]||(!config.enabled?'Yahoo sign-in is temporarily unavailable. Please try again.':result.status===503?'The league data is temporarily unavailable. Please try again.':'');
-      document.getElementById('yahooLogin').hidden=!config.enabled;
-      return new Promise(()=>{});
-    }
-
-    async function initialize(){
-    const db=await unlockLeague();const currentSeason=String(db.currentSeason||'2026');const years=Object.keys(db.seasons).sort((a,b)=>b-a);const standingYears=[currentSeason,...years.filter(y=>y!==currentSeason)];const fmt=n=>n==null?'—':Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    function initialize(db,signal){
+    const currentSeason=String(db.currentSeason||'2026');const years=Object.keys(db.seasons).sort((a,b)=>b-a);const standingYears=[currentSeason,...years.filter(y=>y!==currentSeason)];const fmt=n=>n==null?'—':Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    document.querySelector('.season-pill').textContent=currentSeason+' season';
+    document.getElementById('historyRange').textContent=years.length?years.at(-1)+'–'+years[0]:'';
+    const activeId=String(db.hub?.leagueKey||'').match(/^\d+\.l\.(\d+)$/)?.[1];
+    if(activeId)document.querySelectorAll('a[href^="https://football.fantasysports.yahoo.com/f1/"]').forEach(link=>link.href='https://football.fantasysports.yahoo.com/f1/'+activeId);
     const moreMenu=document.querySelector('.nav-more'), moreSummary=moreMenu.querySelector('summary');
     document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=event=>{
       document.querySelectorAll('.nav-btn,.view').forEach(x=>x.classList.remove('active'));
@@ -125,12 +118,13 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
       moreSummary.setAttribute('aria-label',inMore?'More league sections, current: '+b.textContent:'More league sections');
       moreMenu.open=false;
       const view=document.getElementById(b.dataset.view);view.classList.add('active');
+      if(event.detail>0)window.scrollTo({top:0,behavior:'instant'});
       if(b.dataset.view==='playoffs')scheduleBracketLinks();
       if(event.detail===0||inMore){const heading=view.querySelector('h2')||view;heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}
     });
     window.openStandingsBreakdown=()=>{document.querySelector('.nav-btn[data-view=standings]').click();const heading=document.getElementById('standingsBreakdown');heading.scrollIntoView({block:'start'});heading.focus({preventScroll:true})};
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&moreMenu.open){moreMenu.open=false;moreSummary.focus()}});
-    document.addEventListener('click',event=>{if(moreMenu.open&&!moreMenu.contains(event.target))moreMenu.open=false});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&moreMenu.open){moreMenu.open=false;moreSummary.focus()}},{signal});
+    document.addEventListener('click',event=>{if(moreMenu.open&&!moreMenu.contains(event.target))moreMenu.open=false},{signal});
     function rankRows(target,teams,count=teams.length){target.innerHTML=teams.slice(0,count).map(t=>`<li><span class="rank">${t.rank}</span><strong>${escapeHtml(t.name)}</strong><span class="record">${t.wins??'—'}–${t.losses??'—'}</span></li>`).join('')}
     function escapeHtml(value){return String(value).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
     function renderStandings(year){
@@ -153,7 +147,7 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
       const weekCount=Math.max(0,...teams.flatMap(t=>(t.weeks||[]).map(w=>Number(w.week)||0)));
       const record=(wins,losses,ties=0)=>`${wins??'—'}–${losses??'—'}${ties?'–'+ties:''}`;
       document.getElementById('standingNote').textContent=year===currentSeason
-        ? `${year} · Through Week ${db.yahoo?.week??'—'} · ${db.yahoo?.source==='manual'?'Saved manual results · Yahoo sync pending':db.yahoo?.source==='live'?'Yahoo synced':'Last recorded results'}`
+        ? `${year} · Through Week ${db.yahoo?.week??'—'} · ${db.yahoo?.stale?'Last verified results · Update pending':db.yahoo?.source==='manual'?'Saved manual results · Yahoo sync pending':db.yahoo?.source==='live'?'Yahoo synced':'Last recorded results'}`
         : `${year} · Final regular-season results`;
       document.getElementById('standingsHead').innerHTML=`<tr><th class="rank" scope="col"><span class="sr-only">Rank</span>#</th><th class="team" scope="col">Team</th><th class="record-col" scope="col">Adjusted<span class="th-sub">W–L–T</span></th><th class="record-col" scope="col">Matchup<span class="th-sub">W–L–T</span></th><th class="record-col" scope="col">Top half<span class="th-sub">W–L</span></th><th class="points-col" scope="col">Points for<span class="th-sub">Season total</span></th>${Array.from({length:weekCount},(_,i)=>`<th class="week-col" scope="col">Week ${i+1}<span class="th-sub">Score / results</span></th>`).join('')}</tr>`;
       document.getElementById('standingsBody').innerHTML=teams.map(t=>`<tr><td class="rank">${escapeHtml(t.rank)}</td><th class="team" scope="row">${escapeHtml(t.name)}</th><td class="adjusted-record">${escapeHtml(record(t.adjustedWins,t.adjustedLosses,t.ties))}</td><td class="record-col">${escapeHtml(record(t.wins,t.losses,t.ties))}</td><td class="record-col">${escapeHtml(record(t.pointWins,t.pointLosses))}</td><td class="points-col">${fmt(t.points)}</td>${Array.from({length:weekCount},(_,i)=>{
@@ -168,9 +162,6 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
     }
     function yearButtons(target,handler,items=years){target.innerHTML=items.map((y,i)=>`<button class="year-btn ${i?'':'active'}" data-year="${y}" aria-pressed="${i?'false':'true'}">${y}</button>`).join('');target.querySelectorAll('button').forEach(b=>b.onclick=()=>{handler(b.dataset.year);target.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))})}
     yearButtons(document.getElementById('standingYears'),renderStandings,standingYears);renderStandings(currentSeason);
-    function renderMatchups(week){const games=db.matchups[week]||[];document.getElementById('matchupList').innerHTML=games.map(g=>{const leftWin=g[1]>g[3],rightWin=g[3]>g[1];return `<div class="game"><span class="game-team right">${escapeHtml(g[0])}</span><span class="game-score ${leftWin?'winner':''}">${fmt(g[1])}</span><span class="versus">vs</span><span class="game-score ${rightWin?'winner':''}">${fmt(g[3])}</span><span class="game-team">${escapeHtml(g[2])}</span></div>`}).join('');document.querySelectorAll('#matchupWeeks .year-btn').forEach(b=>b.classList.toggle('active',b.dataset.year===week))}
-    document.getElementById('matchupSourceNote').textContent=db.yahoo?.source==='manual'?'Saved manual results through Week '+db.yahoo.week+' · Yahoo sync pending':db.yahoo?.source==='live'?'Synced from Yahoo through Week '+db.yahoo.week:'Last saved results · automatic Yahoo sync enabled';
-    const matchWeeks=Object.keys(db.matchups||{}).sort((a,b)=>Number(a)-Number(b));yearButtons(document.getElementById('matchupWeeks'),renderMatchups,matchWeeks);document.querySelectorAll('#matchupWeeks .year-btn').forEach(b=>b.textContent=`Week ${b.dataset.year}`);if(matchWeeks.length)renderMatchups(matchWeeks[matchWeeks.length-1]);
     const participantName=team=>typeof team==='string'?team:team?.name||'';
     const hasScore=score=>score!==null&&score!==undefined&&score!==''&&Number.isFinite(Number(score));
     function teamLine(team,score=null,seeds={},outcome=''){
@@ -211,6 +202,7 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
             const names=[source.dataset.team1,source.dataset.team2].filter(Boolean);
             const candidates=targets.filter(t=>names.some(name=>name===t.dataset.team1||name===t.dataset.team2));
             const winner=source.dataset.winner;
+            if(plot.classList.contains('yahoo-rounds')&&(!winner||Number(rounds[i+1].dataset.week)!==Number(rounds[i].dataset.week)+1))return;
             const target=winner?candidates.find(t=>t.dataset.team1===winner||t.dataset.team2===winner):candidates.length===1?candidates[0]:null;
             if(!target)return;
             const a=source.getBoundingClientRect(),b=target.getBoundingClientRect();
@@ -221,22 +213,49 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
         svg.innerHTML=paths.join('');
       });
     }
-    new ResizeObserver(scheduleBracketLinks).observe(document.getElementById('playoffBracket'));
-    window.addEventListener('resize',scheduleBracketLinks);
+    const bracketObserver=new ResizeObserver(scheduleBracketLinks);
+    bracketObserver.observe(document.getElementById('playoffBracket'));
+    signal.addEventListener('abort',()=>{bracketObserver.disconnect();cancelAnimationFrame(bracketLinkFrame)});
+    window.addEventListener('resize',scheduleBracketLinks,{signal});
+    function yahooBrackets(weeks){
+      // Link only a declared winner to the same Yahoo team in the next week.
+      const progression=(title,accept)=>{
+        const rounds=[];
+        for(const [week,games] of [...weeks].reverse()){
+          const cards=games.filter(g=>accept(g)&&g.teams?.length===2).map(g=>{
+            const [a,b]=g.teams;
+            const final=g.status==='postevent'&&hasScore(a.points)&&hasScore(b.points);
+            const won=t=>final&&t.key&&g.winnerKey===t.key;
+            const winner=won(a)||won(b)?g.winnerKey:'';
+            const result=t=>!winner?'':won(t)?'is-winner':'is-loser';
+            const score=t=>g.status==='preevent'&&Number(t.points)===0?null:t.points;
+            const state=final?'Final':g.status==='midevent'?'In progress':g.status==='preevent'?'Scheduled':'Awaiting results';
+            const line=t=>teamLine({name:t.name||'To be determined',rank:t.seed},score(t),{},result(t));
+            return `<div class="bracket-game" data-team1="${escapeHtml(a.key||'')}" data-team2="${escapeHtml(b.key||'')}" data-winner="${escapeHtml(winner)}"><div class="bracket-game-head"><span>${state}</span><span>${winner?'Winner confirmed':''}</span></div>${line(a)}${line(b)}</div>`;
+          });
+          if(cards.length)rounds.push(`<div class="round" data-week="${escapeHtml(week)}"><h4>Week ${escapeHtml(week)}</h4><div class="round-games">${cards.join('')}</div></div>`);
+        }
+        return rounds.length?bracketSection(title,'Seeds and winners shown when confirmed by Yahoo.',rounds.join(''),'yahoo-rounds'):'';
+      };
+      const playoff=g=>g.isConsolation!==true&&String(g.playoffs)==='1';
+      return progression('Playoff bracket',playoff)+progression('Consolation bracket',g=>g.isConsolation===true)+
+        progression('Other postseason matchups',g=>g.isConsolation!==true&&!playoff(g));
+    }
     function renderPlayoffs(year){
       let honors,bracket;
-      if(year===currentSeason){
+      const archived=db.playoffs?.[year]?.yahooPostseason;
+      if(year===currentSeason||archived){
         honors='';
-        const playoffs=db.hub?.playoffs||{}, sections=db.hub?.sections||{};
+        const playoffs=archived||db.hub?.playoffs||{}, sections=archived?{}:db.hub?.sections||{};
         const maxTeams=Number(playoffs.teamsCount);
         const count=Number.isInteger(maxTeams)&&maxTeams>0&&maxTeams<=10?maxTeams:null;
-        const rows=db.yahoo?.standingsAvailable===true?(db.currentStandings||[]):[];
-        const race=rows.length?`<section class="playoff-race" aria-labelledby="playoffRaceTitle"><h3 id="playoffRaceTitle">Adjusted standings</h3><p class="hub-sub">Through Week ${escapeHtml(String(db.yahoo?.week||'—'))}. This is the current race using league-adjusted records; actual Yahoo playoff seeds may differ.${count?' Yahoo has '+count+' playoff spots.':''}${sections.playoffs?.status==='stale'?' Playoff configuration is from the last saved Yahoo snapshot.':''}</p><div class="playoff-race-rows">${rows.map((t,i)=>`<div><span>${escapeHtml(String(t.rank))}. ${escapeHtml(t.name)}</span><strong>${escapeHtml(String(t.adjustedWins))}–${escapeHtml(String(t.adjustedLosses))}${t.ties?'–'+escapeHtml(String(t.ties)):''}</strong><span>${fmt(t.points)} pts</span></div>${count&&i===count-1&&count<rows.length?`<p class="playoff-cutoff">Top ${count} in adjusted standings · Yahoo seeds may differ</p>`:''}`).join('')}</div></section>`:'<p class="hub-empty">The adjusted standings are unavailable until completed results are verified.</p>';
+        const rows=archived?(db.seasons[year]||[]):db.yahoo?.standingsAvailable===true?(db.currentStandings||[]):[];
+        const race=rows.length?`<section class="playoff-race" aria-labelledby="playoffRaceTitle"><h3 id="playoffRaceTitle">Adjusted standings</h3><p class="hub-sub">${archived?'Final regular season.':'Through Week '+escapeHtml(String(db.yahoo?.week||'—'))+'.'} These records reflect the league scoring rules. The actual Yahoo playoff seeds may differ.${count?' Yahoo has '+count+' playoff spots.':''}${sections.playoffs?.status==='stale'?' Playoff configuration is from the last saved Yahoo snapshot.':''}</p><div class="playoff-race-rows">${rows.map((t,i)=>`<div><span>${escapeHtml(String(t.rank))}. ${escapeHtml(t.name)}</span><strong>${escapeHtml(String(t.adjustedWins))}–${escapeHtml(String(t.adjustedLosses))}${t.ties?'–'+escapeHtml(String(t.ties)):''}</strong><span>${fmt(t.points)} pts</span></div>${count&&i===count-1&&count<rows.length?`<p class="playoff-cutoff">Top ${count} in adjusted standings · Yahoo seeds may differ</p>`:''}`).join('')}</div></section>`:'<p class="hub-empty">The adjusted standings are unavailable until completed results are verified.</p>';
         const weeks=Object.entries(playoffs.weeks||{}).filter(([,games])=>Array.isArray(games)&&games.length).sort((a,b)=>Number(b[0])-Number(a[0]));
-        const gameMarkup=(game)=>{const teams=Array.isArray(game.teams)?game.teams:[];if(teams.length!==2)return '';const status=game.status==='postevent'?'Final':game.status==='midevent'?'In progress':game.status==='preevent'?'Scheduled':'Yahoo matchup';return `<div class="hub-score"><small>${game.isConsolation===true?'Consolation · ':String(game.playoffs)==='1'?'Playoff matchup · ':'Postseason-week matchup · '}${status}</small><div class="hub-score-pair">${teams.map((t,i)=>`${i?'<span class="hub-score-versus">vs</span>':''}<div class="hub-score-team ${i?'hub-score-away':'hub-score-home'}"><strong>${escapeHtml(t.name||'To be determined')}</strong><b>${t.points==null||(game.status==='preevent'&&Number(t.points)===0)?'—':fmt(t.points)}</b></div>`).join('')}</div></div>`};
-        const games=weeks.length?`<section class="playoff-games" aria-labelledby="playoffGamesTitle"><h3 id="playoffGamesTitle">Yahoo postseason-week matchups</h3><p class="hub-sub">These are matchups Yahoo reports during postseason weeks. Yahoo's seeds may differ from the league-adjusted standings.${sections.playoffs?.status==='stale'?' Showing the last saved Yahoo snapshot.':''}</p><div class="playoff-weeks">${weeks.map(([week,matchups])=>`<section class="playoff-week"><h4>Week ${escapeHtml(String(week))}</h4>${matchups.map(gameMarkup).join('')}</section>`).join('')}</div></section>`:`<p class="hub-empty">${playoffs.enabled===false?'Yahoo reports no playoffs for this season.':'Yahoo postseason-week matchups will appear here automatically when available.'}</p>`;
+        const gameMarkup=(game)=>{const teams=Array.isArray(game.teams)?game.teams:[];if(teams.length!==2)return '';const status=game.status==='postevent'&&teams.every(t=>hasScore(t.points))?'Final':game.status==='midevent'?'In progress':game.status==='preevent'?'Scheduled':'Yahoo matchup';return `<div class="hub-score"><small>${game.isConsolation===true?'Consolation · ':String(game.playoffs)==='1'?'Playoff matchup · ':'Postseason-week matchup · '}${status}</small><div class="hub-score-pair">${teams.map((t,i)=>`${i?'<span class="hub-score-versus">vs</span>':''}<div class="hub-score-team ${i?'hub-score-away':'hub-score-home'}"><strong>${escapeHtml(t.name||'To be determined')}</strong><b>${t.points==null||(game.status==='preevent'&&Number(t.points)===0)?'—':fmt(t.points)}</b></div>`).join('')}</div></div>`};
+        const games=weeks.length?`<section class="playoff-games" aria-labelledby="playoffGamesTitle"><h3 id="playoffGamesTitle">Yahoo postseason-week matchups</h3><p class="hub-sub">These are matchups Yahoo reports during postseason weeks. Yahoo's seeds may differ from the league-adjusted standings.${sections.playoffs?.status==='stale'?' Showing the last saved Yahoo snapshot.':''}</p>${yahooBrackets(weeks)}<details><summary>All weekly scores</summary><div class="playoff-weeks">${weeks.map(([week,matchups])=>`<section class="playoff-week"><h4>Week ${escapeHtml(String(week))}</h4>${matchups.map(gameMarkup).join('')}</section>`).join('')}</div></details></section>`:`<p class="hub-empty">${archived?'No postseason games were recorded.':playoffs.enabled===false?'Yahoo reports no playoffs for this season.':'Yahoo postseason-week matchups will appear here automatically when available.'}</p>`;
         bracket=weeks.length?games+race:race+games;
-        document.getElementById('playoffNote').textContent=weeks.length?'Yahoo postseason-week matchups':'Current playoff picture';
+        document.getElementById('playoffNote').textContent=archived?year+' · Yahoo postseason':weeks.length?'Yahoo postseason-week matchups':'Current playoff picture';
       }else{
         const p=db.playoffs[year]||{},regular=p.regularSeasonWinner||(db.seasons[year]||[])[0]?.name;
         honors=honor('League champion',p.champion,year+' title','champion-honor')+honor('Runner-up',p.runnerUp)+honor('Third place',p.thirdPlace)+honor('Regular-season winner',regular);
@@ -261,12 +280,13 @@ body.locked .masthead,body.locked nav,body.locked main,body.locked footer{displa
       document.querySelectorAll('#playoffYears .year-btn').forEach(b=>b.classList.toggle('active',b.dataset.year===year));
     }
     yearButtons(document.getElementById('playoffYears'),renderPlayoffs,standingYears);renderPlayoffs(currentSeason);
-    document.getElementById('draftList').innerHTML=db.draftOrder.map(x=>`<div><strong>${escapeHtml(x.name)}</strong></div>`).join('');
+    document.getElementById('draftList').innerHTML=Array.isArray(db.draftOrder)&&db.draftOrder.length?db.draftOrder.map(x=>`<div><strong>${escapeHtml(x.name)}</strong></div>`).join(''):'<p>Next draft order unavailable.</p>';
     function renderHistory(year){const teams=db.seasons[year]||[],p=db.playoffs[year]||{};document.getElementById('historyYearLabel').textContent=`${year} league champion`;document.getElementById('historyWinner').textContent=p.champion||'Not recorded';document.getElementById('historyMeta').textContent=p.runnerUp?`Runner-up: ${p.runnerUp}`:'Championship result not recorded in the workbook';rankRows(document.getElementById('historyTop'),teams,5);document.querySelectorAll('#historyYears .year-btn').forEach(b=>b.classList.toggle('active',b.dataset.year===year))}
     yearButtons(document.getElementById('historyYears'),renderHistory);renderHistory(years[0]);
-    window.initLeagueHub(db);
+    const disposeHub=window.initLeagueHub(db);
+    if(typeof disposeHub==='function')signal.addEventListener('abort',disposeHub);
     }
-    initialize().catch(err=>console.error('League access unavailable',err));
+    window.startLeagueSession(initialize,options=>fetch('/api/league',options));
   </script>
 </body>
 </html>

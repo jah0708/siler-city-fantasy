@@ -10,7 +10,8 @@ export function readSettings(env=process.env){
  const key=Buffer.from(env.SESSION_KEY,'base64');
  if(key.length!==32)throw new Error('SESSION_KEY must contain 32 random bytes');
  if(createPrivateKey(env.DATA_PRIVATE_KEY).asymmetricKeyType!=='x25519')throw new Error('Invalid data key');
- if(!/^\d+\.l\.844486$/.test(env.SCFL_LEAGUE_KEY))throw new Error('Expected Siler City season-specific league key');
+ const leagueId=env.SCFL_LEAGUE_ID??'844486';
+ if(!/^\d+\.l\.\d+$/.test(env.SCFL_LEAGUE_KEY)||env.SCFL_LEAGUE_KEY.split('.l.')[1]!==leagueId)throw new Error('Expected Siler City season-specific league key');
  const scopes=env.YAHOO_SCOPES.split(/[ ,]+/).filter(Boolean);
  if(!scopes.includes('openid')||scopes.length<2)throw new Error('OIDC and approved Fantasy Read scopes required');
  return {enabled:true,origin:origin.origin,key,clientId:env.YAHOO_CLIENT_ID,clientSecret:env.YAHOO_CLIENT_SECRET,scopes:scopes.join(' '),leagueKey:env.SCFL_LEAGUE_KEY,dataPrivateKey:env.DATA_PRIVATE_KEY,redirect:origin.origin+'/api/auth/callback'};
