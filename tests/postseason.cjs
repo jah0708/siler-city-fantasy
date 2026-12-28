@@ -225,6 +225,11 @@ function fixture(){
       assert.equal(links.length,6,id+' has four opening connections and two semifinal connections');
       assert(links.every(Boolean),id+' connects each bye or confirmed winner to the right next opponent');
     }
+    const finishes=await page.locator('.seed-list tbody tr').evaluateAll(rows=>rows.map(row=>row.cells[3].innerText));
+    assert.deepEqual(finishes,['1st','4th','2nd','5th','3rd','6th','10th','9th','7th','8th']);
+    await page.goto('http://127.0.0.1:8765/#playoffs');
+    await page.reload();
+    await page.locator('#playoffs.active .seed-list').waitFor();
     assert.deepEqual(errors,[]);
     console.log('PASS: both postseason shortcuts, six byes, seeded rounds, shuffled live games, finals and placements at 320, 390 and 1440px.');
   }finally{await browser.close()}
