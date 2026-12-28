@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
   page.on('pageerror',e=>errors.push(e.message));
   // Decrypt only in runner memory. Browser API fixture checks rendering; Yahoo
   // identity, session cryptography and denial are covered by the server tests.
-  const db=JSON.parse(require('node:child_process').execFileSync('python',['-c',"import os,json,sys;sys.path.insert(0,'scripts');from secure_site import load_records;print(json.dumps(load_records(os.environ['YAHOO_CLIENT_SECRET'])))"],{encoding:'utf8',maxBuffer:8_000_000}));
+  const db=JSON.parse(require('node:child_process').execFileSync('python',['-c',"import os,json,sys;sys.path.insert(0,'scripts');from secure_site import load_records;from export_login_snapshot import member_records;print(json.dumps(member_records(load_records(os.environ['YAHOO_CLIENT_SECRET']))))"],{encoding:'utf8',maxBuffer:8_000_000}));
   await page.route('**/api/league',route=>route.fulfill({json:db}));
   await page.goto('http://127.0.0.1:8766');
   await page.locator('#hubHome #allMatchups').waitFor();

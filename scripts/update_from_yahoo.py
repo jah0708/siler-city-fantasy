@@ -127,8 +127,16 @@ def api(path: str, token: str) -> dict:
     return request_json(f"{API_ROOT}/{path}{separator}format=json", token=token)
 
 
+def active_season() -> int:
+    # The NFL season and stat corrections extend into the next calendar year.
+    season = os.getenv("YAHOO_SEASON", "2026").strip()
+    if not season.isdigit() or len(season) != 4:
+        raise RuntimeError("Invalid configured Yahoo season")
+    return int(season)
+
+
 def find_league(token: str) -> tuple[str, int]:
-    season = int(os.getenv("YAHOO_SEASON", str(datetime.now(timezone.utc).year)))
+    season = active_season()
     league_id = os.getenv("YAHOO_LEAGUE_ID", "844486")
     override = os.getenv("YAHOO_GAME_KEY")
     if override:
@@ -147,6 +155,9 @@ def league_metadata(token: str, league_key: str) -> tuple[int, int, str]:
     if not leagues:
         raise RuntimeError("Yahoo league metadata missing")
     entity = leagues[0]
+    if (str(first_value(entity, "league_key")) != league_key
+            or str(first_value(entity, "season")) != str(active_season())):
+        raise RuntimeError("Yahoo league or season does not match the configured source")
     week = int(numeric(first_value(entity, "current_week"), 0))
     end = int(numeric(first_value(entity, "end_week"), 18))
     name = str(first_value(entity, "name") or "Siler City Fantasy League")
@@ -198,14 +209,17 @@ def week_matchups(token: str, league_key: str, week: int) -> list:
     data = api(f"league/{league_key}/scoreboard;week={week}", token)
     games, seen_pairs, statuses = [], set(), []
     for matchup in containers(data, "matchup"):
+        reported_week = first_value(matchup, "week")
+        if reported_week is not None and str(reported_week) != str(week):
+            return []
         pair, seen_teams = [], set()
         for entity in containers(matchup, "team"):
             team_key = str(first_value(entity, "team_key") or "")
             name = str(first_value(entity, "name") or "")
-            team_points = first_value(entity, "team_points") or {}
-            score = numeric(first_value(team_points, "total"))
-            if score is None:
-                score = numeric(first_value(entity, "total"))
+            # Other totals (in particular projected points) are never actuals.
+            team_points = first_value(entity, "team_points")
+            total = team_points.get("total") if isinstance(team_points, dict) else None
+            score = numeric(total) if not isinstance(total, bool) else None
             if not team_key or not name or team_key in seen_teams or score is None:
                 continue
             pair.append((team_key, name, round(score, 2)))
@@ -272,10 +286,11 @@ def standings_and_scores(token: str, league_key: str, current: int, end: int, se
             if week != current:
                 print(f"::warning::Week {week}: final Yahoo scoreboard unavailable; later weeks excluded.")
             break
-        if len(games) != 5 or len({t[0] for game in games for t in game}) != 10:
+        team_keys = {t[0] for game in games for t in game}
+        if len(games) != 5 or len(team_keys) != 10 or (rows and team_keys != rows.keys()):
             print(f"::warning::Week {week}: incomplete Yahoo scoreboard; later weeks excluded.")
             break
-        if not nfl_week_complete(season or datetime.now(timezone.utc).year, week):
+        if not nfl_week_complete(season or active_season(), week):
             print(f"Week {week}: final NFL game not confirmed; standings remain through Week {latest}.")
             break
         sorted_scores = sorted(
@@ -303,7 +318,7 @@ def standings_and_scores(token: str, league_key: str, current: int, end: int, se
     if latest == 0 or len(rows) != 10:
         raise FinalResultsUnavailable("No completed ten-team week can be independently verified")
     standings = []
-    for row in rows.values():
+    for team_key, row in rows.items():
         weeks = row["weeks"]
         wins = sum(w["result"] == "W" for w in weeks)
         losses = sum(w["result"] == "L" for w in weeks)
@@ -311,7 +326,7 @@ def standings_and_scores(token: str, league_key: str, current: int, end: int, se
         point_wins = sum(w["pointResult"] == "P" for w in weeks)
         points = round(sum(w["points"] for w in weeks), 2)
         standings.append({
-            "rank": 0, "name": row["name"], "points": points,
+            "rank": 0, "teamKey": team_key, "name": row["name"], "points": points,
             "average": round(points / len(weeks), 2),
             "wins": wins, "losses": losses, "ties": ties,
             "adjustedWins": wins + point_wins,
@@ -326,25 +341,88 @@ def standings_and_scores(token: str, league_key: str, current: int, end: int, se
     return latest, standings, games_by_week
 
 
+def check_rollover(db: dict, season: int) -> None:
+    """Only advance a completed season, never rewind, skip or clobber history."""
+    prior = str(db.get("currentSeason", "2026"))
+    if (os.getenv("SCFL_ROLLOVER_FROM_SEASON") != prior
+            or os.getenv("YAHOO_SEASON") != str(season)
+            or not os.getenv("YAHOO_LEAGUE_ID", "").isdigit()
+            or season != int(prior) + 1):
+        raise RuntimeError("Season change requires explicit prior season, next season and league ID")
+    if (any(year in db.get(section, {}) for year in (prior, str(season))
+            for section in ("seasons", "seasonArchives"))
+            or "yahooPostseason" in db.get("playoffs", {}).get(prior, {})
+            or str(season) in db.get("playoffs", {})):
+        raise RuntimeError("Season change would overwrite existing history")
+
+    source = db.get("yahoo", {})
+    cutoff = source.get("regularSeasonEnd")
+    if (source.get("source") != "live" or source.get("standingsAvailable") is not True
+            or source.get("stale") or type(cutoff) is not int or not 1 <= cutoff <= 19
+            or source.get("finalizedThrough") != cutoff or source.get("week") != cutoff
+            or len(db.get("currentStandings", [])) != 10
+            or any(len(db.get("matchups", {}).get(str(w), [])) != 5 for w in range(1, cutoff + 1))):
+        raise RuntimeError("Previous regular season is not fully verified")
+
+    hub = db.get("hub", {})
+    playoffs = hub.get("playoffs", {})
+    end = playoffs.get("endWeek")
+    if (hub.get("sections", {}).get("playoffs", {}).get("status") != "ok"
+            or type(end) is not int or not cutoff <= end <= 19 or hub.get("week", 0) < end):
+        raise RuntimeError("Previous postseason settings or final week are unavailable")
+    if playoffs.get("enabled") is False and end == cutoff:
+        return
+    if (playoffs.get("enabled") is not True or playoffs.get("startWeek") != cutoff + 1
+            or end == cutoff):
+        raise RuntimeError("Previous playoff dates do not match the regular season")
+    for week in range(cutoff + 1, end + 1):
+        games = playoffs.get("weeks", {}).get(str(week), [])
+        if not games or any(
+            game.get("status") != "postevent" or len(game.get("teams", [])) != 2
+            or any(numeric(team.get("points")) is None for team in game["teams"])
+            for game in games
+        ):
+            raise RuntimeError("Previous postseason results are incomplete")
+
+
+def archive_season(db: dict) -> None:
+    """Called after both seasons pass verification, in the same write as the new standings."""
+    prior = str(db.get("currentSeason", "2026"))
+    db["seasons"][prior] = db["currentStandings"]
+    db.setdefault("playoffs", {}).setdefault(prior, {})["yahooPostseason"] = db["hub"]["playoffs"]
+    db.setdefault("seasonArchives", {})[prior] = {
+        field: db[field] for field in ("matchups", "hub", "yahoo", "draftOrder", "manualFallback", "currentTeams")
+        if field in db
+    }
+    db.pop("manualFallback", None)
+    db["draftOrder"] = []
+
+
 def main() -> int:
     credential = os.getenv("YAHOO_CLIENT_SECRET", "")
     if len(credential) < 20:
         raise RuntimeError("YAHOO_CLIENT_SECRET is required for the server archive; no data published")
     # Validate stored history before contacting Yahoo or modifying token state.
-    load_records(credential)
-    try:
-        apply_manual_fallback(credential)
-    except TopHalfCutoffTie:
-        # Do not commit an invented tiebreak, but keep Yahoo's live feed moving.
-        print("::warning::Manual fallback has an unconfigured top-half cutoff tie; skipped without changing standings.")
     database = load_records(credential)
+    season = active_season()
+    same_season = str(database.get("currentSeason", "2026")) == str(season)
+    if not same_season:
+        check_rollover(database, season)
+    elif season == 2026:
+        try:
+            if apply_manual_fallback(credential):
+                database = load_records(credential)
+        except TopHalfCutoffTie:
+            print("::warning::Manual fallback has an unconfigured top-half cutoff tie; skipped without changing standings.")
     try:
         token = refresh_access_token()
-        key, season = find_league(token)
+        key, found_season = find_league(token)
+        saved_key = database.get("hub", {}).get("leagueKey")
+        if found_season != season or (saved_key and (saved_key == key) != same_season):
+            raise RuntimeError("Unexpected Yahoo league identity for configured season")
         current, end, name = league_metadata(token, key)
         print(f"Yahoo league metadata: current week {current}, end week {end}.")
         try:
-            same_season = str(database.get("currentSeason")) == str(season)
             cached_end = database.get("yahoo", {}).get("regularSeasonEnd") if same_season else None
             regular_end, boundary_current = regular_season_end(token, key, end, cached_end)
             if not boundary_current:
@@ -365,15 +443,26 @@ def main() -> int:
         raise
     # Only snapshots with an explicit verification marker can be retained as
     # confirmed. Earlier versions could have stored a live provisional week.
-    previous_yahoo = database.get("yahoo", {})
-    same_season = str(database.get("currentSeason")) == str(season)
-    confirmed_week = int(previous_yahoo.get("finalizedThrough", 0) or 0) if same_season else 0
+    if not same_season and not week:
+        print("::warning::Next season has no completed week yet; previous season unchanged.")
+        return 0
+    previous_yahoo = database.get("yahoo", {}) if same_season else {}
+    confirmed_week = int(previous_yahoo.get("finalizedThrough", 0) or 0)
     recorded = int(previous_yahoo.get("week", 0) or 0)
-    preserve_manual = same_season and regular_end is not None and previous_yahoo.get("source") == "manual" and week < recorded <= regular_end
-    preserve_confirmed = same_season and regular_end is not None and week < confirmed_week <= regular_end
-    database["hub"] = collect_hub(token, key, current, end, database.get("hub", {}), api)
+    preserve_manual = previous_yahoo.get("source") == "manual" and week < recorded
+    preserve_confirmed = week < confirmed_week
+    hub = collect_hub(token, key, current, end, database.get("hub", {}) if same_season else {}, api)
+    if not same_season:
+        team_keys = {team.get("key") for team in hub.get("teams", [])}
+        if (hub.get("leagueKey") != key or len(team_keys) != 10 or hub.get("errors")
+                or team_keys != {row["teamKey"] for row in standings}):
+            raise RuntimeError("Cannot switch seasons on an incomplete Yahoo snapshot")
+        archive_season(database)
+    database["hub"] = hub
     if preserve_manual or preserve_confirmed:
-        database["yahoo"]["regularSeasonEnd"] = regular_end
+        if regular_end is not None and regular_end >= max(confirmed_week, recorded):
+            database["yahoo"]["regularSeasonEnd"] = regular_end
+        database["yahoo"]["stale"] = True
         print("::warning::Unable to reverify all weeks; retained previously confirmed standings and refreshed the live matchup feed.")
         store_records(database, credential)
         return 0
