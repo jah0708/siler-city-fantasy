@@ -17,7 +17,7 @@ on:
       - 'data/manual-week-8-9.enc.json'
       - '.github/workflows/update-yahoo.yml'
   schedule:
-    - cron: '23 */3 * * *'
+    - cron: '17 * * * *'
   pull_request:
     paths:
       - 'scripts/**'
@@ -94,7 +94,10 @@ jobs:
           YAHOO_CLIENT_ID: ${{ secrets.YAHOO_CLIENT_ID }}
           YAHOO_CLIENT_SECRET: ${{ secrets.YAHOO_CLIENT_SECRET }}
           YAHOO_REFRESH_TOKEN: ${{ secrets.YAHOO_REFRESH_TOKEN }}
+          # Advance this pair only after the verified season close.
+          YAHOO_SEASON: '2026'
           YAHOO_LEAGUE_ID: '844486'
+          SCFL_ROLLOVER_FROM_SEASON: ${{ vars.SCFL_ROLLOVER_FROM_SEASON }}
           SCFL_REGULAR_SEASON_END_WEEK: ${{ vars.SCFL_REGULAR_SEASON_END_WEEK }}
         run: |
           cp .github/league-archive.enc.json /tmp/scfl-archive-before-sync.enc.json
