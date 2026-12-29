@@ -6,7 +6,13 @@ Start with [what this project checks](PROJECT.md). A harness is a set of repeata
 
 Run `node harness/run.cjs` from the project root for a quick check. **Pass** means the named examples worked on those files. **STOP** or a nonzero exit means something failed, is missing or took too long. Read the first failed example. A missing tool counts as unverified. The short check works in a source copy without Git. It does not write a pass receipt and clears any older local review result in a checkout.
 
-The existing Python test discovery runs the new cases when the Yahoo update job's path filters match. It does not fetch league data on a pull request. A change limited to the harness folder can miss these filters. Run the local check too.
+The existing Python test discovery runs the new cases when the Yahoo update job's path filters match. It does not fetch league data on a pull request. Changes under the harness folder also trigger review checks. Only the pull request filter was expanded. The normal push and hourly update rules stay in place.
+
+## How to tell whether the tests actually ran
+
+At least six original playoff examples and three extra checks must finish. Each group must report its total. A skipped test, an expected failure or an empty group stops the check. If a test was intentionally renamed, compare the new example with the original rule and update the matching entry in `harness/run.cjs` in the same review. Keep the original protection.
+
+Run `node --test harness/runner.test.cjs` to check the checker itself. It makes a temporary practice folder, tries incomplete test runs and removes its own temporary files. It has no access to a live account through the examples.
 
 ## Keep two jobs from colliding
 

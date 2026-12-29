@@ -8,6 +8,7 @@ for (const suite of ['test_postseason', 'test_harness']) {
     'suite = unittest.defaultTestLoader.loadTestsFromName("' + suite + '")',
     'if not suite.countTestCases(): sys.exit("No tests found")',
     'result = unittest.TextTestRunner(verbosity=2).run(suite)',
-    'sys.exit(int(not result.wasSuccessful() or bool(result.skipped)))',
+    'if not result.wasSuccessful() or result.skipped or result.expectedFailures: sys.exit(1)',
+    'print("' + suite + ' passed", result.testsRun)',
   ].join('\n')], {stdio: 'inherit', timeout: 45000, windowsHide: true});
 }

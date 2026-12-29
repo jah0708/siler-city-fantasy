@@ -18,10 +18,20 @@ const state = (dir, name) => path.join(git(dir, 'rev-parse', '--absolute-git-dir
 const read = name => JSON.parse(fs.readFileSync(state(root, name), 'utf8'));
 const save = (dir, name, data) => fs.writeFileSync(state(dir, name), JSON.stringify(data, null, 2) + '\n');
 function check() {
-  requireThat(fs.readFileSync(path.join(__dirname, 'checks.cjs'), 'utf8').trim().length > 0, 'Project check file is empty.');
-  const r = spawnSync(process.execPath, [path.join(__dirname, 'checks.cjs')],
-    {cwd: root, windowsHide: true, timeout: 120000, stdio: 'inherit'});
+  // A process can exit successfully without running any examples.
+  const env = {...process.env};
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, ['--test-reporter=tap', path.join(__dirname, 'checks.cjs')],
+    {cwd: root, env, windowsHide: true, timeout: 120000, encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 8388608});
+  if (r.stdout) process.stdout.write(r.stdout);
   requireThat(!r.error && r.status === 0, 'Project examples failed or timed out. Fix the cause before retrying.');
+  const lines = r.stdout.split(/\r?\n/);
+  for (const [suite, minimum] of [['test_postseason', 6], ['test_harness', 3]]) {
+    const counts = lines.filter(line => line.startsWith(suite + ' passed '));
+    requireThat(counts.length === 1 && Number(counts[0].split(' ')[2]) >= minimum,
+      'Missing completed examples in ' + suite + '. Expected at least ' + minimum + '.');
+  }
 }
 function upstream() {
   const ref = 'refs/heads/' + target;
