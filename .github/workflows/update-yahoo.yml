@@ -20,6 +20,7 @@ on:
     - cron: '17 * * * *'
   pull_request:
     paths:
+      - 'harness/**'
       - 'scripts/**'
       - 'tests/**'
       - 'assets/**'
@@ -55,6 +56,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Confirm both sets of playoff examples actually ran
+        run: node harness/run.cjs
       - run: npm ci && npx playwright install --with-deps chromium
       - name: Browser regression checks with synthetic data
         run: |
