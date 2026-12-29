@@ -10,7 +10,7 @@ The existing Python test discovery runs the new cases when the Yahoo update job'
 
 ## How to tell whether the tests actually ran
 
-At least six original playoff examples and three extra checks must finish. Each group must report its total. A skipped test, an expected failure or an empty group stops the check. If a test was intentionally renamed, compare the new example with the original rule and update the matching entry in `harness/run.cjs` in the same review. Keep the original protection.
+At least six original playoff examples and three extra checks must finish. Each group must report its total. A skipped test, an expected failure or an empty group stops the check. This project counts tests in each group. Renaming one example does not change the count. Replacing a missing example with a different one could still pass, so compare the cases with [the playoff rules](PROJECT.md) during review. If you rename or split a whole group, update `harness/checks.cjs` and `harness/run.cjs` together and repeat the checker’s own test. Keep the original protection.
 
 Run `node --test harness/runner.test.cjs` to check the checker itself. It makes a temporary practice folder, tries incomplete test runs and removes its own temporary files. It has no access to a live account through the examples.
 
